@@ -395,11 +395,10 @@ std::vector<Toolbar::RailTool> Toolbar::railTools() const {
             add(MZ_ICON_PUSHPULL, "Push",     ToolAction::PushPull, false,
                 "Push/pull the region into or out of the host body.");
             add(MZ_ICON_EXTRUDE,  "Extrude",  ToolAction::ExtrudeSketch, false,
-                "Extrude the region into a NEW body, leaving the host "
-                "body unchanged.");
+                "Extrude a profile as a new body, or choose Union, Subtract or Intersect.");
         } else {
             add(MZ_ICON_EXTRUDE,  "Extrude",  ToolAction::ExtrudeSketch, false,
-                "Extrude the region into a new solid body.");
+                "Extrude a profile as a new body, or choose Union, Subtract or Intersect.");
             add(MZ_ICON_PUSHPULL, "Push",     ToolAction::PushPull, false,
                 "Push/pull the region into or out of the body beneath it.");
         }
@@ -432,11 +431,10 @@ std::vector<Toolbar::RailTool> Toolbar::railTools() const {
             add(MZ_ICON_PUSHPULL, "Push",    ToolAction::PushPull, false,
                 "Push/pull the sketch's regions into or out of the host body.");
             add(MZ_ICON_EXTRUDE,  "Extrude", ToolAction::ExtrudeSketch, false,
-                "Extrude the sketch's regions into a NEW body, leaving the "
-                "host body unchanged.");
+                "Extrude a profile as a new body, or choose Union, Subtract or Intersect.");
         } else {
             add(MZ_ICON_EXTRUDE,  "Extrude", ToolAction::ExtrudeSketch, false,
-                "Extrude the sketch's regions into a solid body.");
+                "Extrude a profile as a new body, or choose Union, Subtract or Intersect.");
             add(MZ_ICON_PUSHPULL, "Push",    ToolAction::PushPull, false,
                 "Push/pull the sketch's regions into or out of the body "
                 "beneath them.");
@@ -1167,12 +1165,8 @@ ToolAction Toolbar::renderFaceTools() {
         "Start a new sketch lying on the picked face.");
     btn(ToolAction::PushPull, "Push / Pull",
         "Drag the face along its normal to extrude (+) or cut (\xE2\x88\x92) into the body.");
-    // Extrude From a face = a new body that is the face's silhouette swept
-    // along its normal. Push/Pull modifies the source body; Extrude always
-    // creates a separate one. (Move Face / Taper / Scale Face are their own
-    // entries; Move/Rotate/Scale below transform the face itself.)
     btn(ToolAction::ExtrudeSketch, "Extrude From",
-        "Make a NEW body by extruding this face's silhouette (source body unchanged).");
+        "Extrude a profile as a new body, or choose Union, Subtract or Intersect.");
     btn(ToolAction::Shell, "Shell",
         "Hollow the body, removing the picked face. Wall thickness in the popup.");
     btn(ToolAction::ScaleFace, "Scale Face",
@@ -1310,7 +1304,7 @@ ToolAction Toolbar::renderSketchSelectedTools() {
     if (catalogOffers(ToolAction::ExtrudeSketch) &&
         toolBtn("Extrude From", ToolAction::ExtrudeSketch, ImVec2(-1, bh(30))))
         action = ToolAction::ExtrudeSketch;
-    tip(materializr::tr("Make a NEW body by extruding the sketch's closed regions, leaving any host body unchanged. Whole-sketch extrude assumes ONE outer boundary - for multi-shape sketches (SVG imports, text), click individual regions in the viewport (Ctrl+click for several) and extrude those instead."));
+    tip(materializr::tr("Extrude a profile as a new body, or choose Union, Subtract or Intersect. Ctrl+click to select several regions."));
     if (catalogOffers(ToolAction::SubtractSketch)) {
         if (toolBtn("Subtract Sketch", ToolAction::SubtractSketch, ImVec2(-1, bh(30))))
             action = ToolAction::SubtractSketch;
@@ -1411,7 +1405,7 @@ ToolAction Toolbar::renderSketchRegionTools() {
     if (catalogOffers(ToolAction::ExtrudeSketch)) {
         if (toolBtn("Extrude From", ToolAction::ExtrudeSketch, ImVec2(-1, bh(30))))
             action = ToolAction::ExtrudeSketch;
-        tip(materializr::tr("Make a NEW body from this region (Ctrl+click several regions to extrude them together). The source sketch/body is left unchanged."));
+        tip(materializr::tr("Extrude a profile as a new body, or choose Union, Subtract or Intersect. Ctrl+click to select several regions."));
     }
     // Subtract: cut this region out of the body the sketch sits on, with a red
     // preview of the removed volume.

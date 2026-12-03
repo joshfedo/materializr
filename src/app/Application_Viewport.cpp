@@ -7999,7 +7999,7 @@ void Application::renderViewport() {
                 m_contextMenuFace.Nullify();
             }
             if (ImGui::MenuItem(materializr::tr("Extrude Face"))) {
-                beginInteractiveExtrude(m_contextMenuFace, ExtrudeMode::NewBody, -1);
+                beginInteractiveExtrude(m_contextMenuFace, ExtrudeMode::NewBody, bid);
                 m_contextMenuFace.Nullify();
             }
             ImGui::Separator();

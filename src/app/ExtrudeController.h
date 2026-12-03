@@ -88,6 +88,8 @@ private:
     // normal (which points OUT of the host body) - except for a sketch with no
     // host, where the direction is aimed at the nearest body instead.
     double opDistance() const;
+    void orientSweep(const IopContext& ctx);
+    glm::vec3 m_profileNormal{0, 0, 1};
     // The visible body the current tool volume removes the most material from,
     // preferring m_targetBody. -1 when the sweep reaches nothing.
     int resolveCutTarget(const IopContext& ctx) const;
@@ -101,6 +103,7 @@ private:
 
     TopoDS_Shape m_profile;
     ExtrudeMode m_mode = ExtrudeMode::NewBody;
+    int m_hostBody = -1;  // source face or attached sketch, preferred for Subtract
     int m_targetBody = -1;
     // +1 sweeps along the profile normal, -1 against it. See opDistance.
     double m_sweepSign = 1.0;

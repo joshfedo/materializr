@@ -2851,8 +2851,7 @@ void Application::handleToolAction(int action) {
             break;
         }
         case ToolAction::ExtrudeSketch: {
-            // "Extrude From" - always creates a new body (Push/Pull is the
-            // modify-in-place tool). Priority: selected region(s) > whole
+            // "Extrude From" defaults to New Body. Priority: selected region(s) > whole
             // sketch(es) > face silhouette. The region branch is what makes a
             // single letter of a text sketch (or the circle inside a
             // rectangle) extrudable on its own - clicking a region selects
@@ -2865,7 +2864,7 @@ void Application::handleToolAction(int action) {
                     if (entry.type == SelectionType::Face && !entry.shape.IsNull()) {
                         beginInteractiveExtrude(entry.shape,
                                                 ExtrudeMode::NewBody,
-                                                /*targetBody=*/-1);
+                                                entry.bodyId);
                         started = true;
                         break;
                     }
@@ -8001,7 +8000,7 @@ void Application::extrudeSketchById(int sketchId, ExtrudeMode mode) {
     // Detached sketches deliberately pass -1: the former host is no longer the
     // preferred answer, only a candidate like any other.
     int targetBody = -1;
-    if (mode == ExtrudeMode::Subtract && !sketch->isDetachedFromBody())
+    if (!sketch->isDetachedFromBody())
         targetBody = sketch->getSourceBody();
     beginInteractiveExtrude(profile, mode, targetBody, sketchId);
 }
@@ -8096,9 +8095,8 @@ bool Application::extrudeSelectedProfiles(ExtrudeMode mode) {
     int srcSketch = -1, targetBody = -1;
     if (sketchOrder.size() == 1) {
         srcSketch = sketchOrder.front();
-        if (mode == ExtrudeMode::Subtract)
-            if (auto sk = m_document->getSketch(srcSketch))
-                if (!sk->isDetachedFromBody()) targetBody = sk->getSourceBody();
+        if (auto sk = m_document->getSketch(srcSketch); sk && !sk->isDetachedFromBody())
+            targetBody = sk->getSourceBody();
     }
 
     TopoDS_Shape profile;

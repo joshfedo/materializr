@@ -44,7 +44,7 @@ double ExtrudeController::opDistance() const {
 // Every visible, non-mesh body except the preview's own tool volume. Imported
 // meshes decline modelling ops elsewhere and must not become a cut target here
 // either.
-static std::vector<std::pair<int, TopoDS_Shape>> cutCandidates(
+static std::vector<std::pair<int, TopoDS_Shape>> targetCandidates(
         const IopContext& ctx, int excludeBody) {
     std::vector<std::pair<int, TopoDS_Shape>> out;
     for (int id : ctx.doc.getAllBodyIds()) {
@@ -59,7 +59,7 @@ static std::vector<std::pair<int, TopoDS_Shape>> cutCandidates(
 }
 
 // True when the swept volume overlaps an imported STL mesh. Meshes are reference-only
-// and never a cut target (see cutCandidates), so without this a cut into one reads as
+// and never a cut target (see targetCandidates), so without this a cut into one reads as
 // "doesn't reach any body", which is wrong: it does reach one, it just can't cut it.
 // Bounding boxes only - a boolean against a 100k-face mesh would cost seconds for a toast.
 static bool toolOverlapsMesh(const IopContext& ctx, int previewId) {
@@ -92,7 +92,7 @@ int ExtrudeController::resolveCutTarget(const IopContext& ctx) const {
     TopoDS_Shape tool;
     try { tool = ctx.doc.getBody(previewId); } catch (...) { return -1; }
     if (tool.IsNull()) return -1;
-    const auto cands = cutCandidates(ctx, previewId);
+    const auto cands = targetCandidates(ctx, previewId);
     const int hit = cutpick::pickCutTarget(cands, tool, m_targetBody);
     if (hit < 0) {
         // Say what was actually measured - "nothing to cut" is a claim about
@@ -145,7 +145,7 @@ bool ExtrudeController::beginExtrude(const IopContext& ctx,
     }
     m_profile = profile;
     m_mode = mode;
-    m_targetBody = targetBody;
+    m_hostBody = m_targetBody = targetBody;
     m_sketchId = sourceSketchId;
     m_scope = scope;
     return begin(ctx);
@@ -164,6 +164,8 @@ int ExtrudeController::onBegin(const IopContext& ctx) {
         TopExp_Explorer fx(m_profile, TopAbs_FACE);
         if (fx.More()) normShape = fx.Current();
     }
+    m_profileNormal = glm::vec3(0, 0, 1);
+    m_origin = glm::vec3(0);
     if (normShape.ShapeType() == TopAbs_FACE) {
         BRepGProp_Face prop(TopoDS::Face(normShape));
         gp_Pnt center;
@@ -172,9 +174,15 @@ int ExtrudeController::onBegin(const IopContext& ctx) {
         prop.Bounds(u1, u2, v1, v2);
         prop.Normal((u1 + u2) * 0.5, (v1 + v2) * 0.5, center, norm);
         if (norm.Magnitude() > 1e-10)
-            m_normal = glm::normalize(glm::vec3(norm.X(), norm.Y(), norm.Z()));
+            m_profileNormal = glm::normalize(glm::vec3(norm.X(), norm.Y(), norm.Z()));
         m_origin = glm::vec3(center.X(), center.Y(), center.Z());
     }
+    orientSweep(ctx);
+    return kNoTargetBody;
+}
+
+void ExtrudeController::orientSweep(const IopContext& ctx) {
+    m_normal = m_profileNormal;
     // Point the on-screen arrow INTO the material for a Subtract, so dragging
     // toward it deepens the cut. A face sketch gets that for free - its normal
     // points OUT of the host body, so the cut runs the other way. A sketch on a
@@ -186,7 +194,7 @@ int ExtrudeController::onBegin(const IopContext& ctx) {
         m_sweepSign = -1.0;
         if (m_targetBody < 0) {
             std::vector<TopoDS_Shape> bodies;
-            for (const auto& [id, shape] : cutCandidates(ctx, -1))
+            for (const auto& [id, shape] : targetCandidates(ctx, previewBodyId()))
                 bodies.push_back(shape);
             m_sweepSign = cutpick::cutSweepSign(
                 gp_Pnt(m_origin.x, m_origin.y, m_origin.z),
@@ -194,12 +202,6 @@ int ExtrudeController::onBegin(const IopContext& ctx) {
         }
         m_normal *= static_cast<float>(m_sweepSign);
     }
-
-    // Threaded target bodies are fine: the preview is always a NewBody tool
-    // volume (never a per-frame boolean against the target), and the real
-    // Subtract runs once at commit through History::pushOperation, which
-    // reflows the cut beneath the Thread step and re-cuts in background.
-    return kNoTargetBody;   // the preview body doesn't exist yet
 }
 
 std::unique_ptr<Operation> ExtrudeController::buildOp(const IopContext& ctx) {
@@ -269,6 +271,13 @@ void ExtrudeController::commit(const IopContext& ctx) {
         }
         m_targetBody = target;
     }
+    if (m_mode == ExtrudeMode::Union || m_mode == ExtrudeMode::Intersect) {
+        if (!ctx.doc.isBodyVisible(m_targetBody) || ctx.doc.isBodyMesh(m_targetBody) ||
+            m_targetBody == previewBodyId()) {
+            if (ctx.toast) ctx.toast(materializr::tr("Select a target body for this operation."));
+            return;
+        }
+    }
     InteractiveOpController::commit(ctx);
 }
 
@@ -279,7 +288,7 @@ std::vector<int> ExtrudeController::resolveAllCutTargets(
     TopoDS_Shape tool;
     try { tool = ctx.doc.getBody(previewId); } catch (...) { return {}; }
     if (tool.IsNull()) return {};
-    return cutpick::pickAllCutTargets(cutCandidates(ctx, previewId), tool);
+    return cutpick::pickAllCutTargets(targetCandidates(ctx, previewId), tool);
 }
 
 // One body, one step. The base's commit() records at most a single alternative
@@ -320,22 +329,16 @@ void ExtrudeController::commitCutAll(const IopContext& ctx,
 
 std::unique_ptr<Operation> ExtrudeController::buildCommitOp(const IopContext& ctx) {
     (void)ctx;
-    // NewBody: the previewed instance IS the result - let the base record it
-    // as-is. Subtract: the preview was only a tool volume, so hand back the
-    // real boolean cut against the body the sketch was drawn on.
-    if (m_mode != ExtrudeMode::Subtract || m_targetBody < 0) {
-        std::fprintf(stdout, "Extruded %.1f mm\n", m_distance);
-        return nullptr;
-    }
+    // For booleans the preview is only the sweep. The base removes it
+    // before applying the operation to the selected or resolved body.
+    if (m_mode == ExtrudeMode::NewBody) return nullptr;
     auto op = std::make_unique<ExtrudeOp>();
     op->setProfile(m_profile);
     op->setDistance(opDistance());
-    op->setMode(ExtrudeMode::Subtract);
+    op->setMode(m_mode);
     op->setTargetBody(m_targetBody);
     op->setSketchSource(m_sketchId);
     op->setSketchScope(m_scope);
-    std::fprintf(stdout, "Subtracted %.1f mm from body %d\n",
-                 std::abs(m_distance), m_targetBody);
     return op;
 }
 
@@ -445,7 +448,7 @@ void ExtrudeController::renderExtrudePanel(const IopContext& ctx) {
         materializr::tr("Extrude"));
     materializr::toolDialogRemember(s, /*align=*/!extAnchored);
 
-    if (!imTouch) {   // im-touch: just the value well below
+    if (!imTouch) {
         ImGui::Text("%s", materializr::trFormat("Extrude Distance (%s)", materializr::unitSuffix()).c_str());
         ImGui::Separator();
     }
@@ -458,9 +461,6 @@ void ExtrudeController::renderExtrudePanel(const IopContext& ctx) {
 
     bool doCommit = false, doCancel = false;
     if (imTouch) {
-        // im-touch: the WHOLE panel is this one tappable value well - no
-        // header, hint or steppers (Steve: the full "distance dialog" kept
-        // showing up; drag for coarse, pad for exact).
         if (materializr::amountLengthField("extAmt", materializr::tr("Distance"), &m_distance, /*allowSign=*/true)) {
             materializr::formatLengthDigits(m_inputBuf, sizeof(m_inputBuf), m_distance);
             updateExtrude(ctx, /*applySnap=*/false);  // typed = exact
@@ -489,6 +489,35 @@ void ExtrudeController::renderExtrudePanel(const IopContext& ctx) {
         }
         ImGui::SameLine();
         ImGui::Text("%s", materializr::unitSuffix());
+    }
+
+    const char* modes[] = {materializr::tr("New Body"), materializr::tr("Union"),
+                           materializr::tr("Subtract"), materializr::tr("Intersect")};
+    int modeIndex = static_cast<int>(m_mode);
+    if (ImGui::Combo(materializr::tr("Mode"), &modeIndex, modes, IM_ARRAYSIZE(modes))) {
+        m_mode = static_cast<ExtrudeMode>(modeIndex);
+        if (m_mode == ExtrudeMode::Subtract) m_targetBody = m_hostBody;
+        if ((m_mode == ExtrudeMode::Union || m_mode == ExtrudeMode::Intersect) &&
+            !ctx.doc.isBodyVisible(m_targetBody)) {
+            const auto candidates = targetCandidates(ctx, previewBodyId());
+            if (candidates.size() == 1) m_targetBody = candidates.front().first;
+        }
+        orientSweep(ctx);
+        updateExtrude(ctx, /*applySnap=*/false);
+    }
+    if (m_mode == ExtrudeMode::Union || m_mode == ExtrudeMode::Intersect) {
+        auto bodyLabel = [&](int id) {
+            return ctx.doc.getBodyName(id) + " (#" + std::to_string(id) + ")";
+        };
+        const std::string name = ctx.doc.isBodyVisible(m_targetBody)
+            ? bodyLabel(m_targetBody) : materializr::tr("Select body");
+        if (ImGui::BeginCombo(materializr::tr("Target"), name.c_str())) {
+            for (const auto& [id, shape] : targetCandidates(ctx, previewBodyId())) {
+                if (ImGui::Selectable(bodyLabel(id).c_str(), m_targetBody == id))
+                    m_targetBody = id;
+            }
+            ImGui::EndCombo();
+        }
     }
 
     // Quick-nudge stepper (replaces the slider): ±10/1/0.1, and 0 to clear
@@ -556,7 +585,7 @@ void ExtrudeController::onCleanup() {
     m_stickyPressWasDrag = false;
     m_profile.Nullify();
     m_mode = ExtrudeMode::NewBody;
-    m_targetBody = -1;
+    m_hostBody = m_targetBody = -1;
     m_sweepSign = 1.0;
     m_cutAllBodies = false;
     m_sketchId = -1;
