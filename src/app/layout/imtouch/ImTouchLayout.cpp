@@ -26,6 +26,7 @@
 #include "modeling/SketchTool.h"   // SketchToolMode for the select-mode gate
 #include "plugin/PluginContext.h"
 #include "ui/HistoryPanel.h"
+#include "ui/ItemsPanel.h"
 #include "ui/MaterialPicker.h"
 #include "ui/Toolbar.h"       // ToolAction for the tool-bar entries
 #include "ui/TouchIcons.h"
@@ -465,20 +466,27 @@ void Application::renderImTouchLayout() {
                         if (m_selection) m_selection->clear();
                         gone = true;
                     }
+                    if (!gone && m_document->isBodyMesh(id) &&
+                        ImGui::MenuItem(materializr::tr("Set Up Tracing Planes")))
+                        beginMeshTraceSetup(id);
                     if (!gone && ImGui::BeginMenu(materializr::tr("Move to folder"))) {
-                        if (m_document->getBodyFolder(id) >= 0 &&
+                        const auto targets = selB.count(id)
+                            ? std::vector<int>(selB.begin(), selB.end()) : std::vector<int>{id};
+                        if (std::any_of(targets.begin(), targets.end(), [&](int body) {
+                                return m_document->getBodyFolder(body) >= 0;
+                            }) &&
                             ImGui::MenuItem(materializr::tr("(root - no folder)"))) {
-                            m_document->setBodyFolder(id, -1);
+                            for (int body : targets) m_document->setBodyFolder(body, -1);
                             markDirty();
                         }
                         for (int fid : m_document->getAllFolderIds())
                             if (ImGui::MenuItem(m_document->getFolderName(fid).c_str())) {
-                                m_document->setBodyFolder(id, fid);
+                                for (int body : targets) m_document->setBodyFolder(body, fid);
                                 markDirty();
                             }
                         ImGui::Separator();
                         if (ImGui::MenuItem(materializr::tr("New folder…"))) {
-                            m_imTouchNewFolderBodies = { id };
+                            m_imTouchNewFolderBodies = targets;
                             m_imTouchNewFolderName[0] = '\0';
                             m_imTouchNewFolderOpen = true;
                         }
@@ -621,6 +629,7 @@ void Application::renderImTouchLayout() {
                         bool sgone = false;
                         if (act.rightClicked) ImGui::OpenPopup("sketchCtx");
                         if (ImGui::BeginPopup("sketchCtx")) {
+                            sgone = m_itemsPanel->renderSketchReuseMenu(id, sketchIds);
                             // The sketch currently being drawn: renaming or
                             // deleting it out from under the tool that's still
                             // writing to it leaves m_activeSketchId stale and
@@ -1282,6 +1291,7 @@ void Application::renderImTouchLayout() {
                     if (e.type == SelectionType::Sketch && e.sketchId >= 0)
                         linkedSketches.insert(e.sketchId);
 
+            const int breakpoint = m_history->getBreakpoint();
             bool wantOpen = false;
             for (int i = 0; i < steps; ++i) {
                 const Operation* op = m_history->getStep(i);
@@ -1301,9 +1311,11 @@ void Application::renderImTouchLayout() {
                     if (linkedSketches.count(sid)) { linked = true; break; }
                 const ImU32 cyan = ImGui::GetColorU32(ImVec4(0.2f, 0.8f, 1.0f, 1.0f));
                 if (linked && i != failedAt) tint = cyan;
-                const bool dim = (i > curr) || !op->isEnabled();
+                const bool dim = (i > curr) || !op->isEnabled() || (breakpoint >= 0 && i > breakpoint);
                 std::string stepName = op->name();
                 if (stepName.empty()) stepName = op->typeId();
+                if (i == breakpoint)
+                    stepName += " [" + std::string(materializr::tr("Breakpoint")) + "]";
                 stepName += sketchNameSuffix(*m_document, stepSketches, stepName);
                 if (touchui::timelineBox("step", stepIcon(op->typeId()),
                                          i == curr, i == m_imTouchHistoryEdit,
@@ -1475,6 +1487,9 @@ void Application::renderImTouchLayout() {
                                 "Can't delete: a later operation depends on it."));
                         }
                     }
+                    const bool atBreakpoint = m_history->getBreakpoint() == i;
+                    if (ImGui::Button(materializr::tr(atBreakpoint ? "Clear Breakpoint" : "Set Breakpoint Here")))
+                        m_history->setBreakpoint(atBreakpoint ? -1 : i);
                     ImGui::EndDisabled();
                 }
                 ImGui::EndPopup();

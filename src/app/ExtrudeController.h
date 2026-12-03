@@ -40,6 +40,9 @@ public:
     // shares the extrude/push-pull/edge-op arrow renderer).
     const glm::vec3& origin() const { return m_origin; }
     const glm::vec3& normal() const { return m_normal; }
+    glm::vec3 dimensionStart() const {
+        return m_symmetric ? m_origin - m_normal * (0.5f * m_distance) : m_origin;
+    }
     float distance() const { return m_distance; }
     bool sticky() const { return m_sticky; }
     ExtrudeMode mode() const { return m_mode; }
@@ -88,6 +91,9 @@ private:
     // normal (which points OUT of the host body) - except for a sketch with no
     // host, where the direction is aimed at the nearest body instead.
     double opDistance() const;
+    bool m_symmetric = false;
+    double m_draftAngle = 0.0;
+    void setSweepParameters(ExtrudeOp& op) const;
     void orientSweep(const IopContext& ctx);
     glm::vec3 m_profileNormal{0, 0, 1};
     // The visible body the current tool volume removes the most material from,

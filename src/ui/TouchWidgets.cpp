@@ -2,6 +2,7 @@
 #include "TouchTheme.h"
 #include "TouchIcons.h"
 #include "../ui_scale.h"
+#include "../core/Units.h"
 #include "../core/NumParse.h" // amountField commit parsing
 
 #include <imgui_internal.h> // ImGuiItemFlags_Disabled for iconButton dimming
@@ -620,7 +621,7 @@ bool numberPad(const char* id, char* buf, size_t bufSize, float keyW,
 
 bool amountField(const char* id, const char* label, double* v,
                  const char* suffix, int decimals, bool allowSign,
-                 double minV, double maxV, const ImVec2* padPos) {
+                 double minV, double maxV, const ImVec2* padPos, bool lengthUnits) {
     (void)padPos;   // the pad unfolds in place; there is no anchor to pass
     ImGui::PushID(id);
     if (label && *label) {
@@ -637,7 +638,7 @@ bool amountField(const char* id, const char* label, double* v,
     std::snprintf(fmt, sizeof(fmt), "%%.%df", decimals < 0 ? 0 : decimals);
     double nv = *v;
     bool changed = false;
-    if (numberField("##amt", nullptr, &nv, fmt)) {
+    if (numberField("##amt", nullptr, &nv, fmt, nullptr, nullptr, 0.0f, lengthUnits)) {
         if (!allowSign && nv < 0.0) nv = 0.0;
         if (minV < maxV) nv = nv < minV ? minV : (nv > maxV ? maxV : nv);
         *v = nv;
@@ -648,7 +649,7 @@ bool amountField(const char* id, const char* label, double* v,
 }
 
 bool numberField(const char* id, const char* label, double* v, const char* fmt,
-                 bool* opened, const char* hint, float wellW) {
+                 bool* opened, const char* hint, float wellW, bool lengthUnits) {
     const float s = uiScale();
     bool committed = false;
 
@@ -662,7 +663,7 @@ bool numberField(const char* id, const char* label, double* v, const char* fmt,
     // lastV: the value the pad last agreed with. When the caller changes *v
     // behind the pad's back (a -10..+10 stepper beside it) the open entry is
     // rebuilt from it, so the readout never shows a stale number.
-    struct Entry { char buf[32]; bool fresh; double lastV; };
+    struct Entry { char buf[32]; bool fresh; double lastV; LengthUnit unit; };
     static std::map<ImGuiID, Entry> s_entries;
     static ImGuiID s_open = 0;
     static ImGuiID s_justOpened = 0;
@@ -673,6 +674,7 @@ bool numberField(const char* id, const char* label, double* v, const char* fmt,
     if (openHere && !(hint && *v <= 0.0)) {
         Entry& oe = s_entries[key];
         if (*v != oe.lastV) {
+            oe.unit = currentUnit();
             std::snprintf(oe.buf, sizeof(oe.buf), fmt ? fmt : "%g", *v);
             oe.fresh = true;     // the next digit replaces it, as when opened
             oe.lastV = *v;
@@ -739,6 +741,7 @@ bool numberField(const char* id, const char* label, double* v, const char* fmt,
             s_open = 0;               // tapping the open field folds it again
         } else {
             Entry e{};
+            e.unit = currentUnit();
             if (!hintState) {  // hint fields start EMPTY: nothing typed = keep
                 std::snprintf(e.buf, sizeof(e.buf), fmt ? fmt : "%g", *v);
                 e.fresh = true;
@@ -764,6 +767,14 @@ bool numberField(const char* id, const char* label, double* v, const char* fmt,
 
     if (openHere) {
         Entry& e = s_entries[key];
+
+        if (lengthUnits && ImGui::BeginCombo(materializr::tr("Unit"), unitInfo(e.unit).suffix)) {
+            for (int i = 0; i < kLengthUnitCount; ++i) {
+                auto unit = static_cast<LengthUnit>(i);
+                if (ImGui::Selectable(unitInfo(unit).suffix, e.unit == unit)) e.unit = unit;
+            }
+            ImGui::EndCombo();
+        }
 
         // allowSign=false: the pad's own sign key is a full-width row, and a
         // separate Enter row under it made the block taller than the panel had
@@ -810,7 +821,11 @@ bool numberField(const char* id, const char* label, double* v, const char* fmt,
         if (ImGui::Button(materializr::tr("Enter"), ImVec2(thirdW, keyH))) {
             char* end = nullptr;
             const double parsed = std::strtod(e.buf, &end);
-            if (end != e.buf) { *v = parsed; committed = true; }
+            if (end != e.buf) {
+                const double value = lengthUnits && e.unit != currentUnit()
+                    ? toDisplay(parsed * unitInfo(e.unit).toMm) : parsed;
+                if (std::isfinite(value)) { *v = value; committed = true; }
+            }
             s_open = 0;
         }
         ImGui::PopStyleVar();   // ButtonTextAlign

@@ -115,7 +115,7 @@ bool numberPad(const char* id, char* buf, size_t bufSize, float keyW = 0.0f,
 bool amountField(const char* id, const char* label, double* v,
                  const char* suffix = "mm", int decimals = 1,
                  bool allowSign = false, double minV = 0.0, double maxV = 0.0,
-                 const ImVec2* padPos = nullptr);
+                 const ImVec2* padPos = nullptr, bool lengthUnits = false);
 
 // Touch numeric entry: a tappable well showing the current value, which
 // UNFOLDS the pad inline beneath itself. Returns true when the pad commits.
@@ -157,7 +157,7 @@ bool amountField(const char* id, const char* label, double* v,
 // panel's width beneath it).
 bool numberField(const char* id, const char* label, double* v,
                  const char* fmt = "%g", bool* opened = nullptr,
-                 const char* hint = nullptr, float wellW = 0.0f);
+                 const char* hint = nullptr, float wellW = 0.0f, bool lengthUnits = false);
 bool amountField(const char* id, const char* label, float* v,
                  const char* suffix = "mm", int decimals = 1,
                  bool allowSign = false, float minV = 0.0f, float maxV = 0.0f,

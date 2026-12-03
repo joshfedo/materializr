@@ -56,23 +56,24 @@ inline float padWellWidth() {
 // touch branch ignores it and the desktop branch forwards it unchanged.
 inline bool inputNumber(const char* label, double* v, double step = 0.1,
                         double stepFast = 1.0, const char* fmt = "%g",
-                        ImGuiInputTextFlags flags = 0, bool* opened = nullptr) {
+                        ImGuiInputTextFlags flags = 0, bool* opened = nullptr,
+                        bool lengthUnits = false) {
     if (!touchMode()) {
         const bool r = ImGui::InputDouble(label, v, step, stepFast, fmt, flags);
         // Desktop equivalent of the pad unfolding: the field took focus.
         if (opened && ImGui::IsItemActivated()) *opened = true;
         return r;
     }
-    return touchui::numberField(label, label, v, fmt, opened, nullptr, padWellWidth());
+    return touchui::numberField(label, label, v, fmt, opened, nullptr, padWellWidth(), lengthUnits);
 }
 
 inline bool inputNumber(const char* label, float* v, float step = 0.1f,
                         float stepFast = 1.0f, const char* fmt = "%g",
-                        ImGuiInputTextFlags flags = 0) {
+                        ImGuiInputTextFlags flags = 0, bool lengthUnits = false) {
     if (!touchMode())
         return ImGui::InputFloat(label, v, step, stepFast, fmt, flags);
     double d = static_cast<double>(*v);
-    if (!touchui::numberField(label, label, &d, fmt, nullptr, nullptr, padWellWidth()))
+    if (!touchui::numberField(label, label, &d, fmt, nullptr, nullptr, padWellWidth(), lengthUnits))
         return false;
     *v = static_cast<float>(d);
     return true;
@@ -118,14 +119,14 @@ inline bool numberTextCommittedThisFrame(ImGuiID id) {
 //    is just "use this value" (the sketch's placement dimension).
 inline bool inputNumberText(const char* label, char* buf, size_t bufSize,
                             ImGuiInputTextFlags flags = 0,
-                            bool padEnterCommits = false) {
+                            bool padEnterCommits = false, bool lengthUnits = false) {
     if (!touchMode()) return ImGui::InputText(label, buf, bufSize, flags);
     // Never the full row here: these fields almost always have a unit suffix
     // on the same line (see padWellWidth). CalcItemWidth is the caller's
     // SetNextItemWidth, or ImGui's default item width when there is none.
     const float wellW = std::max(ImGui::CalcItemWidth(), 70.0f * uiScale());
     double v = std::strtod(buf, nullptr);
-    if (!touchui::numberField(label, label, &v, "%g", nullptr, nullptr, wellW))
+    if (!touchui::numberField(label, label, &v, "%g", nullptr, nullptr, wellW, lengthUnits))
         return false;
     std::snprintf(buf, bufSize, "%.10g", v);
     numberTextCommit() = { ImGui::GetID(label), ImGui::GetFrameCount() };

@@ -15,6 +15,8 @@ namespace materializr {
 class ItemsPanel {
 public:
     ItemsPanel();
+    // True when a command changed the sketch list or switched projects.
+    bool renderSketchReuseMenu(int id, const std::vector<int>& sketchIds);
 
     void setDocument(Document* doc);
     void setBodyDirtyCallback(std::function<void(int)> cb) { m_markBodyDirty = std::move(cb); }

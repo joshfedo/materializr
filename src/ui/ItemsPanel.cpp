@@ -41,6 +41,55 @@ void ItemsPanel::setHistory(History* hist) {
     m_history = hist;
 }
 
+bool ItemsPanel::renderSketchReuseMenu(int id, const std::vector<int>& sketchIds) {
+    if (m_duplicateSketch && ImGui::MenuItem(materializr::tr("Duplicate Sketch"))) {
+        m_duplicateSketch(id);
+        return true;
+    }
+
+    auto targets = [&]() {
+        std::vector<int> ids;
+        if (m_selection) {
+            for (const auto& entry : m_selection->getSelection())
+                if (entry.type == SelectionType::Sketch && entry.sketchId >= 0)
+                    ids.push_back(entry.sketchId);
+        }
+        if (std::find(ids.begin(), ids.end(), id) == ids.end()) ids = {id};
+        return ids;
+    };
+    if (m_exportSketchToProject && ImGui::MenuItem(materializr::tr("Export to New Project"))) {
+        m_exportSketchToProject(targets());
+        return true;
+    }
+    if (m_sendSketchToTab && m_openTabsProvider) {
+        const auto tabs = m_openTabsProvider();
+        if (!tabs.empty() && ImGui::BeginMenu(materializr::tr("Send to Open Project"))) {
+            for (const auto& [index, label] : tabs) {
+                ImGui::PushID(static_cast<int>(index));
+                const bool picked = ImGui::MenuItem(label.c_str());
+                ImGui::PopID();
+                if (picked) {
+                    ImGui::EndMenu();
+                    m_sendSketchToTab(targets(), index);
+                    return true;
+                }
+            }
+            ImGui::EndMenu();
+        }
+    }
+    // Combining can consume any coplanar sketch, including one being edited.
+    if (m_combineSketches && sketchIds.size() > 1 &&
+        ImGui::MenuItem(materializr::tr("Combine coplanar into this"), nullptr, false,
+                        !(m_sketchModeActive && m_activeSketchId >= 0))) {
+        std::vector<int> ids{id};
+        for (int other : sketchIds)
+            if (other != id) ids.push_back(other);
+        m_combineSketches(ids);
+        return true;
+    }
+    return false;
+}
+
 std::vector<int> ItemsPanel::bodyDisplayOrder() const {
     std::vector<int> order;
     if (!m_document) return order;
@@ -491,76 +540,7 @@ bool ItemsPanel::renderContent() {
                     if (ImGui::MenuItem(materializr::tr("Export as DXF…"))) {
                         if (m_exportSketchDxf) m_exportSketchDxf(id);
                     }
-                    // Make an independent copy - edit it freely (e.g. resize
-                    // holes) to derive a same-layout variant without touching
-                    // this sketch or any body built from it.
-                    if (ImGui::MenuItem(materializr::tr("Duplicate Sketch"))) {
-                        if (m_duplicateSketch) m_duplicateSketch(id);
-                    }
-                    // Baked copy of this sketch into a fresh project file -
-                    // same "use it elsewhere" flow as a body's "Export to New
-                    // Project". Acts on the whole SKETCH SELECTION when the
-                    // clicked sketch is part of one.
-                    if (m_exportSketchToProject &&
-                        ImGui::MenuItem(materializr::tr("Export to New Project"))) {
-                        std::vector<int> targets;
-                        if (m_selection) {
-                            for (const auto& e : m_selection->getSelection())
-                                if (e.type == SelectionType::Sketch && e.sketchId >= 0)
-                                    targets.push_back(e.sketchId);
-                        }
-                        if (std::find(targets.begin(), targets.end(), id) == targets.end() ||
-                            targets.size() <= 1) {
-                            targets.clear();
-                            targets.push_back(id);
-                        }
-                        m_exportSketchToProject(targets);
-                    }
-                    // Copy this sketch (or the whole selection) into an
-                    // already-open tab - same flow as a body's "Send to Open
-                    // Project". Hidden when there's no other tab to send to.
-                    if (m_sendSketchToTab) {
-                        const auto tabs = m_openTabsProvider
-                                              ? m_openTabsProvider()
-                                              : std::vector<std::pair<size_t, std::string>>{};
-                        if (!tabs.empty() &&
-                            ImGui::BeginMenu(materializr::tr("Send to Open Project"))) {
-                            std::vector<int> targets;
-                            if (m_selection) {
-                                for (const auto& e : m_selection->getSelection())
-                                    if (e.type == SelectionType::Sketch && e.sketchId >= 0)
-                                        targets.push_back(e.sketchId);
-                            }
-                            if (std::find(targets.begin(), targets.end(), id) == targets.end() ||
-                                targets.size() <= 1) {
-                                targets.clear();
-                                targets.push_back(id);
-                            }
-                            for (const auto& [idx, label] : tabs) {
-                                if (ImGui::MenuItem(label.c_str())) m_sendSketchToTab(targets, idx);
-                            }
-                            ImGui::EndMenu();
-                        }
-                    }
-                    // Fold every OTHER coplanar sketch into this one (the app
-                    // filters to the ones sharing this sketch's plane). Only
-                    // offered when there's more than one sketch to fold.
-                    //
-                    // Pulls in EVERY other sketch id, so if the active sketch
-                    // is registered at all it gets swept into the fold no
-                    // matter which row is clicked - gate on that, not just
-                    // whether this row IS the active sketch.
-                    bool activeSketchInvolved = m_sketchModeActive && m_activeSketchId >= 0;
-                    if (sketchIds.size() > 1 &&
-                        ImGui::MenuItem(materializr::tr("Combine coplanar into this"), nullptr, false,
-                                        !activeSketchInvolved)) {
-                        if (m_combineSketches) {
-                            std::vector<int> ids{ id };
-                            for (int other : sketchIds)
-                                if (other != id) ids.push_back(other);
-                            m_combineSketches(ids);
-                        }
-                    }
+                    deleted = renderSketchReuseMenu(id, sketchIds);
                     if (ImGui::MenuItem(materializr::tr("Rename"), nullptr, false, !isBeingDrawn)) {
                         beginRename();
                     }

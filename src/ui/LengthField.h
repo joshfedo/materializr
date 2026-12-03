@@ -187,7 +187,7 @@ inline int decimalCapFilter(ImGuiInputTextCallbackData* d) {
 // typed only to be rounded to 0.01. The touch pad keeps its own entry.
 inline bool lengthNumberText(const char* label, char* buf, size_t bufSize,
                              ImGuiInputTextFlags flags = 0, bool padEnterCommits = false) {
-    if (touchMode()) return inputNumberText(label, buf, bufSize, flags, padEnterCommits);
+    if (touchMode()) return inputNumberText(label, buf, bufSize, flags, padEnterCommits, /*lengthUnits=*/true);
     int decimals = unitInfo(currentUnit()).decimals;
     return ImGui::InputText(label, buf, bufSize,
                             flags | ImGuiInputTextFlags_CallbackCharFilter,
@@ -286,7 +286,8 @@ inline LengthEdit lengthField(const char* label, double* mm, ImGuiInputTextFlags
     double disp = toDisplay(*mm);
     bool changed, active;
     if (touchMode()) {
-        changed = inputNumber(label, &disp, u.step, u.step * 10.0, fmt, flags);
+        changed = inputNumber(label, &disp, u.step, u.step * 10.0, fmt, flags,
+                              nullptr, /*lengthUnits=*/true);
         active  = ImGui::IsItemActive();   // valid: the item just submitted IS this field
     } else {
         changed = detail::cappedStepperInput(label, &disp, u.step, u.step * 10.0, fmt, flags,
@@ -352,7 +353,7 @@ inline bool amountLengthField(const char* id, const char* label, double* mm,
     const UnitInfo& u = unitInfo(currentUnit());
     double disp = toDisplay(*mm);
     const bool changed = touchui::amountField(id, label, &disp, u.suffix, u.decimals, allowSign,
-                                              toDisplay(minMm), toDisplay(maxMm), padPos);
+                                              toDisplay(minMm), toDisplay(maxMm), padPos, /*lengthUnits=*/true);
     if (changed) *mm = lengthFieldCommit(disp);
     return changed;
 }

@@ -210,7 +210,7 @@ std::unique_ptr<Operation> ExtrudeController::buildOp(const IopContext& ctx) {
     // being swept; Subtract's real boolean is buildCommitOp's job.
     auto op = std::make_unique<ExtrudeOp>();
     op->setProfile(m_profile);
-    op->setDistance(opDistance());
+    setSweepParameters(*op);
     op->setMode(ExtrudeMode::NewBody);
     op->setSketchSource(m_sketchId);
     op->setSketchScope(m_scope);
@@ -233,8 +233,14 @@ bool ExtrudeController::wantsDeferredCommit(const IopContext& ctx) const {
     return faces.Extent() >= 40;
 }
 
+void ExtrudeController::setSweepParameters(ExtrudeOp& op) const {
+    op.setDistance(opDistance());
+    op.setDirection(m_symmetric ? ExtrudeDirection::Symmetric : ExtrudeDirection::Normal);
+    op.setDraftAngle(m_symmetric ? 0.0 : m_draftAngle);
+}
+
 bool ExtrudeController::syncLiveOp(Operation& op) {
-    static_cast<ExtrudeOp&>(op).setDistance(opDistance());
+    setSweepParameters(static_cast<ExtrudeOp&>(op));
     return true;
 }
 
@@ -306,11 +312,11 @@ void ExtrudeController::commitCutAll(const IopContext& ctx,
     for (int id : targets) {
         auto op = std::make_unique<ExtrudeOp>();
         op->setProfile(m_profile);
-        op->setDistance(opDistance());
+        setSweepParameters(*op);
         op->setMode(ExtrudeMode::Subtract);
         op->setTargetBody(id);
         op->setSketchSource(m_sketchId);
-    op->setSketchScope(m_scope);
+        op->setSketchScope(m_scope);
         if (ctx.history.pushOperation(std::move(op), ctx.doc)) ++done;
     }
     std::fprintf(stdout, "Subtracted %.1f mm from %d of %zu bodies\n",
@@ -334,7 +340,7 @@ std::unique_ptr<Operation> ExtrudeController::buildCommitOp(const IopContext& ct
     if (m_mode == ExtrudeMode::NewBody) return nullptr;
     auto op = std::make_unique<ExtrudeOp>();
     op->setProfile(m_profile);
-    op->setDistance(opDistance());
+    setSweepParameters(*op);
     op->setMode(m_mode);
     op->setTargetBody(m_targetBody);
     op->setSketchSource(m_sketchId);
@@ -520,6 +526,16 @@ void ExtrudeController::renderExtrudePanel(const IopContext& ctx) {
         }
     }
 
+    if (ImGui::CollapsingHeader(materializr::tr("Advanced"))) {
+        bool changed = ImGui::Checkbox(materializr::tr("Symmetric"), &m_symmetric);
+        if (m_symmetric)
+            ImGui::TextWrapped("%s", materializr::tr("Distance is shared equally on both sides."));
+        else if (materializr::inputNumber(materializr::tr("Draft Angle"), &m_draftAngle,
+                                           0.1, 1.0, "%.2f"))
+            changed = true;
+        if (changed) updateExtrude(ctx, /*applySnap=*/false);
+    }
+
     // Quick-nudge stepper (replaces the slider): ±10/1/0.1, and 0 to clear
     // the extrusion mid-preview. All layouts: im-touch has the well too, but the
     // fixed nudges are quicker than a keypad for small corrections.
@@ -584,6 +600,8 @@ void ExtrudeController::onCleanup() {
     m_sticky = false;
     m_stickyPressWasDrag = false;
     m_profile.Nullify();
+    m_symmetric = false;
+    m_draftAngle = 0.0;
     m_mode = ExtrudeMode::NewBody;
     m_hostBody = m_targetBody = -1;
     m_sweepSign = 1.0;

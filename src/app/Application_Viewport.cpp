@@ -1877,7 +1877,7 @@ void Application::renderViewport() {
                     if (!m_actionAnchorLatched) {
                         m_actionAnchorW =
                             m_extrudeCtl.active()
-                                ? m_extrudeCtl.origin() +
+                                ? m_extrudeCtl.dimensionStart() +
                                       m_extrudeCtl.normal() * m_extrudeCtl.distance()
                             : m_ppCtl.active()
                                 ? m_ppCtl.origin() +
@@ -1895,10 +1895,10 @@ void Application::renderViewport() {
             }
             if (m_extrudeCtl.active()) {
                 std::snprintf(dbuf, sizeof(dbuf), "%s", materializr::fmtLength(std::abs(m_extrudeCtl.distance())).c_str());
-                if (!drawShortDim(m_extrudeCtl.origin(), m_extrudeCtl.normal(),
+                if (!drawShortDim(m_extrudeCtl.dimensionStart(), m_extrudeCtl.normal(),
                                   m_extrudeCtl.distance(), dbuf))
-                    drawDim(m_extrudeCtl.origin(),
-                            m_extrudeCtl.origin() + m_extrudeCtl.normal() * m_extrudeCtl.distance(), dbuf,
+                    drawDim(m_extrudeCtl.dimensionStart(),
+                            m_extrudeCtl.dimensionStart() + m_extrudeCtl.normal() * m_extrudeCtl.distance(), dbuf,
                             DimStyle::Bold);
             } else if (m_ppCtl.active() && m_ppCtl.hasArrow()) {
                 // Arrow out of the face + signed-distance measurement.
@@ -2338,7 +2338,7 @@ void Application::renderViewport() {
                                                            diaPadV);
                             if (touchui::numberField("##bubbleDia", nullptr,
                                                      &diaPadV, materializr::lengthFormat(),
-                                                     nullptr, hint)) {
+                                                     nullptr, hint, 0.0f, /*lengthUnits=*/true)) {
                                 if (diaPadV > 0.0)
                                     std::snprintf(m_sketchShapeDimBuf,
                                                   sizeof(m_sketchShapeDimBuf),
@@ -3762,7 +3762,8 @@ void Application::renderViewport() {
                                 std::snprintf(padFmt, sizeof(padFmt), "%%.%df",
                                               materializr::unitInfo(materializr::currentUnit()).decimals);
                             if (materializr::inputNumber("##dimval", &dimPadV, 0.0, 0.0, padFmt,
-                                                         ImGuiInputTextFlags_EnterReturnsTrue)) {
+                                                         ImGuiInputTextFlags_EnterReturnsTrue, nullptr,
+                                                         dimKind != materializr::DimKind::Angle)) {
                                 std::snprintf(m_dimEditingBuf, sizeof(m_dimEditingBuf), "%.6g", dimPadV);
                                 // Under touch the pad's Enter only means "this is
                                 // the number": it folds the pad and leaves the
@@ -8369,7 +8370,7 @@ void Application::renderViewport() {
                     const bool entered = materializr::inputNumber(
                         "##sketchDimT", &m_sketchDimValue, 0.0f, 0.0f,
                         dimIsLen ? materializr::lengthFormat() : "%.2f",
-                        ImGuiInputTextFlags_EnterReturnsTrue);
+                        ImGuiInputTextFlags_EnterReturnsTrue, dimIsLen);
                     ImGui::PopStyleVar();
                     ImGui::Spacing();
                     // A radius under half the chord describes no arc through

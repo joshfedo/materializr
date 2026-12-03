@@ -838,7 +838,7 @@ void EdgeOpController::renderEdgeOpPanel(const IopContext& ctx) {
     if (imTouch) {
         // im-touch: the panel is the value well (+ the chamfer's two-distance
         // controls below) - no header, hint or steppers.
-        if (materializr::amountLengthField("edgeAmt", isFillet ? "Radius" : "Distance", &m_value, /*allowSign=*/false, 0.1f, 20.0f)) {
+        if (materializr::amountLengthField("edgeAmt", isFillet ? "Radius" : "Distance", &m_value, /*allowSign=*/false)) {
             materializr::formatLengthDigits(m_inputBuf, sizeof(m_inputBuf), m_value);
             update(ctx);
         }
@@ -908,7 +908,7 @@ void EdgeOpController::renderEdgeOpPanel(const IopContext& ctx) {
             if (!imTouch)
                 ImGui::TextColored(materializr::accentText(), "%s", materializr::tr("Distance B (other face)"));
             if (imTouch) {
-                if (materializr::amountLengthField("edgeAmt2", materializr::tr("Distance B"), &m_value2, /*allowSign=*/false, 0.1f, 20.0f)) {
+                if (materializr::amountLengthField("edgeAmt2", materializr::tr("Distance B"), &m_value2, /*allowSign=*/false)) {
                     materializr::formatLengthDigits(m_inputBuf2, sizeof(m_inputBuf2), m_value2);
                     update(ctx);
                 }
